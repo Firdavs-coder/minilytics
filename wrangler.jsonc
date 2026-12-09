@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "minilytics",
-      "database_id": "0e5ff7e4-49c9-4e81-9b33-3efc0fac6a7f",
+      "database_id": "eda60c3d-231c-450e-a475-9a01342d9c0a",
       "migrations_dir": "migrations"
     }
   ]
