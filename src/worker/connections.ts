@@ -633,8 +633,7 @@ export async function syncAllConnections(env: Env, budgetMs = 25_000) {
     const site = await getSite(env.DB, r.site_id);
     // A hosted site whose plan lapsed stops recording, as it does for visits.
     if (!site || !siteOwnerActive(env, site) || !isPaymentProvider(r.provider)) continue;
-    // A first import keeps going for as long as the run allows; an hourly top-up is a page or two.
-    for (let i = 0; i < 200 && Date.now() - startedAt < budgetMs; i++) {
+    for (let i = 0; i < 5 && Date.now() - startedAt < budgetMs; i++) {
       if ((await syncStep(env, site, r.provider)).done) break;
     }
   }

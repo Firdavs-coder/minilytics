@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { persona } from '../../shared/names';
 import { PROVIDER_NAMES, type PaymentProvider } from '../../shared/connections';
@@ -6,9 +5,7 @@ import { currencyDecimals } from '../../shared/currency';
 import { navigate } from '../App';
 import { qs, type PaymentRow, type PaymentsData, type PaymentTotals, type ProviderMetrics } from '../lib/api';
 import { useDash } from '../lib/context';
-import { bucketLabel, fmtAgo, fmtDateTime, fmtMoney, fmtNumber, fmtPaidIn } from '../lib/format';
-import { useSync } from './PaymentConnections';
-import type { Site } from '../lib/api';
+import { bucketLabel, fmtDateTime, fmtMoney, fmtNumber, fmtPaidIn } from '../lib/format';
 import { useChartAnim, useCountUp } from '../lib/motion';
 import { useApi } from '../lib/useApi';
 import { Avatar, Favicon } from './Icons';
@@ -57,12 +54,7 @@ function CountUp({ value, fmt }: { value: number; fmt: (n: number) => string }) 
 /** Revenue, refunds and customers in place of the visitor charts: what the payment providers report. */
 export function PaymentsView() {
   const { base, q, reloadKey, money, shared, site } = useDash();
-  // Bumped when an import running on this page brings in more payments.
-  const [imported, setImported] = useState(0);
-  const { data, loading, error } = useApi<PaymentsData>(`${base}/payments?${qs(q)}`, reloadKey + imported);
-  // Providers still importing their history (owner only: a public link doesn't see sync state).
-  const importing = shared ? [] : (data?.connections ?? []).filter((x) => (x.syncing || x.imported === false) && !x.last_error);
-  const emptyPeriod = !!data && data.series.every((x) => !x.gross && !x.refunded);
+  const { data, loading, error } = useApi<PaymentsData>(`${base}/payments?${qs(q)}`, reloadKey);
   const anim = useChartAnim();
   const c = data?.current;
   const p = data?.previous;
@@ -91,9 +83,6 @@ export function PaymentsView() {
 
   return (
     <div className="space-y-6">
-      {importing.map((x) => (
-        <ImportRunner key={x.provider} site={site} provider={x.provider} onProgress={() => setImported((n) => n + 1)} />
-      ))}
       <div className="card overflow-hidden shadow-none">
         <div className="grid grid-cols-2 divide-y divide-zinc-100 border-b border-zinc-100 sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-6 lg:divide-x lg:divide-zinc-100">
           {data && (
@@ -124,26 +113,14 @@ export function PaymentsView() {
           {!data && Array.from({ length: 6 }, (_, i) => <KpiSkeleton key={i} />)}
         </div>
 
-        <div className={`relative h-[22rem] px-2 pb-4 pt-5 transition-opacity duration-300 sm:px-5 ${loading && data ? 'opacity-50' : ''}`}>
+        <div className={`h-[22rem] px-2 pb-4 pt-5 transition-opacity duration-300 sm:px-5 ${loading && data ? 'opacity-50' : ''}`}>
           {!data && <ChartSkeleton />}
-          {emptyPeriod && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-6 text-center">
-              <p className="font-medium text-zinc-700">No payments in this period</p>
-              <p className="text-sm text-zinc-500">
-                {data!.lastPaymentAt
-                  ? `The last one was ${fmtAgo(Date.now() - data!.lastPaymentAt)} ago (${new Date(data!.lastPaymentAt).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: site.timezone })}). Pick a longer period to see it.`
-                  : importing.length
-                    ? 'Your history is still importing.'
-                    : 'Payments show up here as soon as one comes in.'}
-              </p>
-            </div>
-          )}
           {data && (
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data.series.map((s) => ({ ...s, fresh: s.gross - s.renewals, refundBar: -s.refunded }))} stackOffset="sign" margin={{ top: 10, right: 5, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="rgb(var(--zinc-100))" strokeDasharray="3 3" />
                 <XAxis dataKey="bucket" tickFormatter={(b) => bucketLabel(b, g)} tick={{ fill: 'rgb(var(--zinc-500))', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={28} />
-                <YAxis tick={{ fill: 'rgb(var(--zinc-500))', fontSize: 11 }} axisLine={false} tickLine={false} width={56} tickFormatter={(v) => money(v, true)} hide={emptyPeriod} />
+                <YAxis tick={{ fill: 'rgb(var(--zinc-500))', fontSize: 11 }} axisLine={false} tickLine={false} width={56} tickFormatter={(v) => money(v, true)} />
                 <ReferenceLine y={0} stroke="rgb(var(--zinc-200))" />
                 <Tooltip
                   cursor={{ fill: 'rgba(16, 185, 129, 0.05)' }}
@@ -214,44 +191,6 @@ export function PaymentsView() {
       </div>
 
       <RecentPayments rows={data?.recent} />
-    </div>
-  );
-}
-
-/**
- * A provider still importing its payment history: carried on from this page (a page of payments at a time) so it
- * doesn't wait for the background sync, with the dashboard refreshing as payments come in.
- */
-function ImportRunner({ site, provider, onProgress }: { site: Site; provider: PaymentProvider; onProgress: () => void }) {
-  const sync = useSync(site, provider, async () => onProgress());
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    sync.run();
-  }, []);
-  // Refresh the figures every few hundred payments, so the chart fills in while it imports.
-  const shown = useRef(0);
-  useEffect(() => {
-    if (sync.count - shown.current >= 100) {
-      shown.current = sync.count;
-      onProgress();
-    }
-  }, [sync.count]);
-  if (!sync.running && !sync.error) return null;
-  return (
-    <div role="status" className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-sm ${sync.error ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50/60 text-emerald-900'}`}>
-      <ProviderLogo provider={provider} size={18} />
-      {sync.error ? (
-        <span className="min-w-0 flex-1">{PROVIDER_NAMES[provider]}: {sync.error}</span>
-      ) : (
-        <>
-          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
-          <span className="min-w-0 flex-1">
-            Importing your {PROVIDER_NAMES[provider]} payment history{sync.count ? ` · ${fmtNumber(sync.count)} so far` : '…'}. It also carries on in the background if you leave.
-          </span>
-        </>
-      )}
     </div>
   );
 }
