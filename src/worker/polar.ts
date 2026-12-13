@@ -10,7 +10,7 @@ const object = (value: unknown): Record<string, unknown> | null =>
 const date = (value: unknown) => Date.parse(text(value) ?? '');
 const trackingId = (value: unknown) => typeof value === 'string' && /^[\w-]{8,64}$/.test(value) ? value : null;
 
-function readOrder(value: unknown) {
+export function readOrder(value: unknown) {
   const order = object(value);
   if (!order) return null;
   const id = polarId(order.id);
@@ -64,7 +64,7 @@ async function polarAttribution(db: D1Database, site: Site, order: PolarOrder) {
   return {};
 }
 
-async function storeOrder(db: D1Database, site: Site, order: PolarOrder,
+export async function storeOrder(db: D1Database, site: Site, order: PolarOrder,
   delivery: { paidAt?: number; refundedAt?: number; fromWebhook?: boolean }) {
   if (!order.paid || order.amount <= 0) return false;
   const products = site.polar_product_ids?.split(',');

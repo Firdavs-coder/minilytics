@@ -2,6 +2,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** The whole error response, for errors that carry more than a message. */
+    public data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -18,7 +20,7 @@ export async function api<T = any>(path: string, init?: RequestInit & { json?: u
   if (res.status === 401 && !path.startsWith('/api/auth')) {
     window.dispatchEvent(new Event('ml:logout'));
   }
-  if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? res.statusText, data);
   return data as T;
 }
 
@@ -51,6 +53,8 @@ export interface SiteSpark {
   prevRevenue: number;
   online: number;
   series: { visitors: number; revenue: number }[];
+  /** Monthly recurring revenue reported by providers connected with an API key, in the site's currency. */
+  mrr?: number | null;
 }
 
 export interface Kpis {
@@ -171,4 +175,63 @@ export interface PlanInfo {
   supportEmail: string | null;
   /** Monthly subscription offered next to the main plan, when configured. */
   monthly?: { price: string } | null;
+}
+
+export type { PaymentProvider, ProviderMetrics } from '../../shared/connections';
+import type { PaymentProvider, ProviderMetrics } from '../../shared/connections';
+
+/** A payment provider connected with an API key (never the key itself). */
+export interface PaymentConnection {
+  provider: PaymentProvider;
+  account: string | null;
+  created_at: number;
+  synced_at: number | null;
+  syncing: boolean;
+  /** The first, full import has finished. */
+  imported: boolean;
+  last_error: string | null;
+  metrics: ProviderMetrics | null;
+  webhook_url?: string;
+  webhook_token?: string | null;
+}
+
+export interface PaymentTotals {
+  net: number;
+  gross: number;
+  refunded: number;
+  payments: number;
+  refunds: number;
+  renewals: number;
+  customers: number;
+  newCustomers: number;
+  attributed: number;
+  average: number;
+}
+
+export interface PaymentRow {
+  id: string;
+  ts: number;
+  provider: string;
+  kind: 'payment' | 'refund';
+  amount: number;
+  renewal: number;
+  visitor_id: string | null;
+  product_id: string | null;
+  original_amount: number | null;
+  original_currency: string | null;
+  name: string | null;
+  email: string | null;
+}
+
+export interface PaymentsData {
+  range: Overview['range'];
+  currency: string;
+  decimals: number;
+  current: PaymentTotals;
+  previous: PaymentTotals;
+  series: { bucket: string; gross: number; refunded: number; net: number; renewals: number; payments: number }[];
+  providers: { label: string; revenue: number; payments: number }[];
+  products: { label: string; revenue: number; payments: number }[];
+  recent: PaymentRow[];
+  connections: Pick<PaymentConnection, 'provider' | 'metrics'>[] & Partial<PaymentConnection>[];
 }

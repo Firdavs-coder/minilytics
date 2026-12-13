@@ -12,10 +12,11 @@ import { mcpOther, mcpPost } from './mcp';
 import { authorizePage, authorizeSubmit, authServerMetadata, protectedResourceMetadata, registerClient, revoke, token } from './oauth';
 import { createPersonalToken, listTokens, revokeGrant } from './tokens';
 import { convertForeignPayments, getRate } from './fx';
-import { breakdown, customers, funnel, makeCtx, overview, realtime, sparklines, visitorProfile, visitors, type FunnelStep } from './stats';
+import { breakdown, customers, funnel, makeCtx, overview, paymentsOverview, realtime, sparklines, visitorProfile, visitors, type FunnelStep } from './stats';
 import { handleClearDatafastImport, handleImportBatch } from './importer';
 import { handlePolarImport, handlePolarWebhook } from './polar';
 import { handleRazorpayWebhook } from './razorpay';
+import { connect, disconnect, handleRevenueCatWebhook, isPaymentProvider, listConnections, ProviderError, publicConnection, sitesMrr, syncAllConnections, syncStep } from './connections';
 import { polarId } from '../shared/polar';
 import { NOTE_ICONS } from '../shared/noteIcons';
 import { parseDay } from './lib/time';
@@ -54,6 +55,7 @@ app.post('/api/webhooks/dodo/:siteId', handleDodoWebhook);
 app.post('/api/webhooks/stripe/:siteId', handleStripeWebhook);
 app.post('/api/webhooks/polar/:siteId', handlePolarWebhook);
 app.post('/api/webhooks/razorpay/:siteId', handleRazorpayWebhook);
+app.post('/api/webhooks/revenuecat/:siteId', handleRevenueCatWebhook);
 app.post('/api/v1/payments', handlePaymentApi);
 app.post('/api/v1/goals', handleGoalApi);
 app.post('/api/v1/bots', bodyLimit({ maxSize: BOT_MAX_BODY, onError: c => c.json({ error: 'Payload too large' }, 413) }), collectBot);
@@ -281,7 +283,13 @@ app.get('/api/sites-overview', async (c) => {
   const access = siteAccessSql(c.env, c.get('user'));
   const rows = await c.env.DB.prepare(`SELECT s.id FROM sites s WHERE ${access.sql}`).bind(...access.params).all<{ id: string }>();
   // prev=0: the page's automatic refresh, which keeps the previous-period change it already shows.
-  return c.json(await sparklines(c.env.DB, rows.results.map((r) => r.id), c.req.query('period') ?? '30d', Date.now(), c.req.query('prev') !== '0'));
+  const ids = rows.results.map((r) => r.id);
+  const [sparks, mrr] = await Promise.all([
+    sparklines(c.env.DB, ids, c.req.query('period') ?? '30d', Date.now(), c.req.query('prev') !== '0'),
+    sitesMrr(c.env.DB, ids),
+  ]);
+  // MRR (from providers connected with an API key) for the payments view of the websites page.
+  return c.json(sparks.map((s) => ({ ...s, mrr: mrr.get(s.id) ?? null })));
 });
 
 // Today's rate between two currencies, so the all-websites view can add revenue from sites in different currencies.
@@ -413,7 +421,7 @@ app.delete('/api/sites/:id', async (c) => {
   const id = c.get('site').id;
   await c.env.DB.batch(
     // Everything stored for the site, including crawler requests and payment routing records.
-    ['events', 'sessions', 'visitors', 'payments', 'funnels', 'payment_claims', 'pending_payments', 'dodo_products', 'bot_hits', 'chart_notes', 'push_outbox'].map((t) =>
+    ['events', 'sessions', 'visitors', 'payments', 'funnels', 'payment_claims', 'pending_payments', 'dodo_products', 'bot_hits', 'chart_notes', 'push_outbox', 'payment_connections'].map((t) =>
       c.env.DB.prepare(`DELETE FROM ${t} WHERE site_id = ?`).bind(id),
     ).concat(c.env.DB.prepare('DELETE FROM sites WHERE id = ?').bind(id)),
   );
@@ -464,6 +472,51 @@ app.post('/api/sites/:id/pending-payments', async (c) => {
   await learnDodoProducts(c.env.DB, c.get('site'), [b.product_id]);
   return c.json({ ok: true });
 });
+// The payments view: revenue, refunds and customers from every provider, plus each connected provider's MRR.
+app.get('/api/sites/:id/payments', async (c) => {
+  await convertForeignPayments(c.env.DB, c.get('site')).catch(() => 0);
+  const [data, conns] = await Promise.all([paymentsOverview(makeCtx(c)), listConnections(c.env.DB, c.get('site').id)]);
+  return c.json({ ...data, connections: conns.map((r) => publicConnection(r)) });
+});
+
+// ---------- payment providers connected with an API key
+
+const providerParam = (c: Context<AppEnv>) => {
+  const p = c.req.param('provider') ?? '';
+  return isPaymentProvider(p) ? p : null;
+};
+
+app.get('/api/sites/:id/payment-connections', async (c) =>
+  c.json((await listConnections(c.env.DB, c.get('site').id)).map((r) => publicConnection(r, new URL(c.req.url).origin))),
+);
+
+app.post('/api/sites/:id/payment-connections/:provider', async (c) => {
+  const provider = providerParam(c);
+  if (!provider) return c.json({ error: 'Unknown provider' }, 404);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  try {
+    const row = await connect(c.env, c.get('site'), provider, body);
+    return c.json(publicConnection(row, new URL(c.req.url).origin));
+  } catch (e) {
+    if (e instanceof ProviderError) return c.json({ error: e.message, ...e.extra }, 400);
+    throw e;
+  }
+});
+
+// One page of the sync pass: the settings page calls it until `done`, showing progress.
+app.post('/api/sites/:id/payment-connections/:provider/sync', async (c) => {
+  const provider = providerParam(c);
+  if (!provider) return c.json({ error: 'Unknown provider' }, 404);
+  return c.json(await syncStep(c.env, c.get('site'), provider));
+});
+
+app.delete('/api/sites/:id/payment-connections/:provider', async (c) => {
+  const provider = providerParam(c);
+  if (!provider) return c.json({ error: 'Unknown provider' }, 404);
+  await disconnect(c.env.DB, c.get('site').id, provider);
+  return c.json({ ok: true });
+});
+
 app.post('/api/sites/:id/rematch', async (c) => c.json(await rematchPayments(c.env.DB, c.get('site'))));
 app.get('/api/sites/:id/realtime', async (c) => c.json(await realtime(c.env.DB, c.get('site'))));
 app.get('/api/sites/:id/customers', async (c) => c.json(await customers(makeCtx(c))));
@@ -564,4 +617,12 @@ app.onError((err, c) => {
   return c.json({ error: 'Something went wrong. Try again in a moment.' }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Cron trigger (wrangler.jsonc): keeps payment providers connected with an API key up to date.
+  async scheduled(_event: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
+    ctx.waitUntil(syncAllConnections(env));
+  },
+} satisfies ExportedHandler<AppEnv['Bindings']>;
+
+export { app };

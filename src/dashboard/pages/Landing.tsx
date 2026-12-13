@@ -400,7 +400,7 @@ export function Landing() {
           {[
             ['Is it really unlimited?', 'Yes: unlimited websites and events, within fair use for normal websites.'],
             ['Will it slow down my site?', 'No. The script is about 3.5 KB gzipped and loads after your page.'],
-            ['Which payment providers work?', 'Stripe, Dodo Payments, Polar and Razorpay each connect with a webhook. Other providers can send payments through the API.'],
+            ['Which payment providers work?', 'Stripe, Dodo Payments, Polar and Razorpay each connect with a webhook. Stripe, RevenueCat, Polar and PayPal can also connect with a read-only API key, which imports past payments and MRR. Other providers can send payments through the API.'],
             ['What about ad blockers?', 'You can serve the script from your own domain with a one-line rewrite, so blockers don’t see it. Payments are always recorded either way, because they come from the webhook.'],
             ['Do I need a cookie banner?', 'It uses two first-party cookies and no IP storage. Whether you need a consent banner depends on your visitors’ country; in the EU you may.'],
             ...(monthly

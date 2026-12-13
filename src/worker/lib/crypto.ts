@@ -163,3 +163,31 @@ export async function verifyRazorpaySignature(secret: string, signature: string 
 export async function passwordsMatch(a: string, b: string): Promise<boolean> {
   return constantTimeEqual(a, b);
 }
+
+/**
+ * Encrypt a stored credential (payment provider API keys) with AES-256-GCM. The key is derived from SESSION_SECRET,
+ * which never sits in D1, so a database dump alone doesn't reveal the keys. Format: `v1.<iv b64>.<ciphertext b64>`.
+ * Rotating SESSION_SECRET makes stored credentials unreadable: the owner then reconnects the provider.
+ */
+async function credentialKey(secret: string): Promise<CryptoKey> {
+  const raw = await crypto.subtle.digest('SHA-256', enc.encode(`minilytics:credentials:v1:${secret}`));
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptSecret(secret: string, plaintext: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await credentialKey(secret), enc.encode(plaintext));
+  return `v1.${bytesToB64(iv.buffer)}.${bytesToB64(data)}`;
+}
+
+/** null when the value was encrypted under another SESSION_SECRET (or is damaged). */
+export async function decryptSecret(secret: string, stored: string): Promise<string | null> {
+  const [v, iv, data] = stored.split('.');
+  if (v !== 'v1' || !iv || !data) return null;
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(iv) }, await credentialKey(secret), b64ToBytes(data));
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}

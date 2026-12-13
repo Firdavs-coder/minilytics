@@ -328,6 +328,21 @@ Each device chooses new payments, renewals and/or refunds, and can mute single s
 to configure: the instance creates its own keys on first use, and messages are end-to-end encrypted, so the push
 service (Apple, Google, Mozilla) can't read them. Set `SUPPORT_EMAIL` to give push services a contact for your instance.
 
+## Payment analytics (API keys)
+
+Switch any dashboard (or the all-websites page) from **Visitors** to **Payments** to see net revenue, new sales vs renewals, refunds, new customers, average payment, revenue by provider and product, the latest payments, and MRR with active subscriptions and trials.
+
+To fill it, connect a provider in **Settings → Payment analytics** with a read-only key. Minilytics imports the history, then a cron trigger syncs every connection about hourly. Payments are stored under the same ids the webhooks use, so connecting both never counts a payment twice. Keys are stored encrypted with a key derived from `SESSION_SECRET` (rotate it and you'll be asked to reconnect).
+
+| Provider | Key | What it reads |
+| --- | --- | --- |
+| Stripe | Restricted key (`rk_live_…`). The **Create the key in Stripe** button opens Stripe's form with Read access already set for Charges, Subscriptions, Invoices, Customers, Checkout Sessions and PaymentIntents. | Every charge and refund; MRR from active subscriptions |
+| RevenueCat | V2 secret key (`sk_…`) with *Charts & metrics: Read* | MRR, active subscriptions, trials and the overview metrics. Purchases arrive through the RevenueCat webhook shown after connecting |
+| Polar | Organization access token with `orders:read`, `metrics:read` (and `organizations:read` for its name) | Every order and refund; MRR and active subscriptions |
+| PayPal | Client ID + Secret of a REST app with **Transaction search** turned on | Payments and refunds (3 years back; PayPal lists new transactions within ~3 hours) |
+
+The sync uses a cron trigger (`*/15 * * * *` in `wrangler.jsonc`), which the free Workers plan includes.
+
 ## Import from DataFast or Plausible
 
 You can import historical analytics and revenue attribution into Minilytics from DataFast or Plausible export archives (`.zip`) or individual report `.csv` files.

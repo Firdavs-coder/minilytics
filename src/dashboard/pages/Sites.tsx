@@ -17,6 +17,7 @@ import { useChartAnim, useCountUp } from '../lib/motion';
 import { usePref } from '../lib/prefs';
 import { ThemeSegmented } from '../components/ThemeToggle';
 import { useApi } from '../lib/useApi';
+import { ViewSwitch, type View } from '../components/ViewSwitch';
 
 const PERIODS = [
   { value: '24h', label: 'last 24 hours' },
@@ -32,6 +33,8 @@ export function Sites() {
   const [adding, setAdding] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [period, setPeriod] = usePref('ml_sites_period', '30d');
+  // Visitors or payments first on every card.
+  const [view, setView] = usePref<View>('ml_sites_view', 'visitors');
   const [reloadKey, setReloadKey] = useState(0);
   // The minute-by-minute refresh skips the previous period (it barely moves, and reading it again costs as much as
   // the current one): the change shown keeps the figures from the last full load. A click on refresh or a new
@@ -143,6 +146,7 @@ export function Sites() {
       <div className="flex items-center justify-between gap-3">
         <Logo />
         <div className="flex min-w-0 items-center gap-1">
+          <ViewSwitch value={view} onChange={setView} className="mr-1" />
           <Dropdown
             align="right"
             button={
@@ -265,7 +269,7 @@ export function Sites() {
       {/* Cards rise in one after the other; the numbers dim while a new period loads. */}
       <div className={`mt-8 grid grid-cols-1 gap-6 transition-opacity duration-300 sm:grid-cols-2 lg:grid-cols-3 ${loadingSparks && sparks ? 'opacity-50' : ''}`}>
         {!sites && !loadError && Array.from({ length: 3 }, (_, i) => <SiteCardSkeleton key={i} />)}
-        {sites && sites.length > 1 && <AllSitesCard sites={sites} sparks={sparks} toMain={toMain} prevLabel={prevLabel} />}
+        {sites && sites.length > 1 && <AllSitesCard sites={sites} sparks={sparks} toMain={toMain} prevLabel={prevLabel} view={view} />}
         {shown?.map((s, i) => {
           const spark = bySite.get(s.id);
           const delay = { animationDelay: `${(i + (shown.length > 1 ? 1 : 0)) * 60}ms` };
@@ -292,12 +296,14 @@ export function Sites() {
                   </span>
                 )}
               </div>
-              <Sparkline series={spark?.series} />
+              <Sparkline series={spark?.series} view={view} />
               <Totals
                 visitors={spark?.visitors}
                 revenue={spark ? [{ currency: s.currency, amount: spark.revenue }] : undefined}
                 prev={spark && { visitors: spark.prevVisitors, revenue: [{ currency: s.currency, amount: spark.prevRevenue }], label: prevLabel }}
                 toMain={toMain}
+                view={view}
+                mrr={spark?.mrr != null ? [{ currency: s.currency, amount: spark.mrr }] : []}
               />
             </>
           );
@@ -315,7 +321,7 @@ export function Sites() {
           ) : (
             <button
               key={s.id}
-              onClick={() => navigate(`/site/${s.id}`)}
+              onClick={() => navigate(`/site/${s.id}${view === 'payments' ? '?view=payments' : ''}`)}
               className="ml-rise group card p-4 text-left shadow-none transition duration-200 hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-lg"
               style={delay}
             >
@@ -421,7 +427,7 @@ function Revenue({ parts, toMain }: { parts?: { currency: string; amount: number
 }
 
 /** Every site added together, revenue in the main currency. */
-function AllSitesCard({ sites, sparks, toMain, prevLabel }: { sites: Site[]; sparks: SiteSpark[] | null; toMain: ToMain; prevLabel: string }) {
+function AllSitesCard({ sites, sparks, toMain, prevLabel, view }: { sites: Site[]; sparks: SiteSpark[] | null; toMain: ToMain; prevLabel: string; view: View }) {
   const currency = useMemo(() => new Map(sites.map((s) => [s.id, s.currency])), [sites]);
   // Computed once per data change: a new array on every render would restart the chart's animation, and
   // waiting for the rates keeps it from drawing unconverted and then jumping to the converted amounts.
@@ -449,8 +455,10 @@ function AllSitesCard({ sites, sparks, toMain, prevLabel }: { sites: Site[]; spa
         <div className="min-w-0 flex-1 truncate text-base font-semibold">{sites.length} websites</div>
         {!!online && <Online n={online} />}
       </div>
-      <Sparkline series={series} />
+      <Sparkline series={series} view={view} />
       <Totals
+        view={view}
+        mrr={(sparks ?? []).filter((s) => s.mrr != null).map((s) => ({ currency: currency.get(s.id) ?? 'USD', amount: s.mrr! }))}
         visitors={sparks?.reduce((n, s) => n + s.visitors, 0)}
         revenue={sparks?.map((s) => ({ currency: currency.get(s.id) ?? 'USD', amount: s.revenue }))}
         prev={
@@ -506,9 +514,28 @@ function Online({ n }: { n: number }) {
   );
 }
 
-function Sparkline({ series }: { series?: { visitors: number; revenue: number }[] }) {
+function Sparkline({ series, view = 'visitors' }: { series?: { visitors: number; revenue: number }[]; view?: View }) {
   const anim = useChartAnim();
   if (!series) return <SparkSkeleton />;
+  if (view === 'payments') {
+    // Revenue alone, as the line: the payments view of the card.
+    return (
+      <div className="mt-3 h-20">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={series} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="spark-rev-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10b981" stopOpacity={0.3} />
+                <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <YAxis hide domain={[0, 'dataMax']} />
+            <Area type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2} fill="url(#spark-rev-fill)" {...anim.line} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    );
+  }
   return (
     <div className="mt-3 h-20">
       <ResponsiveContainer width="100%" height="100%">
@@ -535,9 +562,39 @@ function CountUp({ value, fmt }: { value: number; fmt: (n: number) => string }) 
 
 type Parts = { currency: string; amount: number }[];
 
-function Totals({ visitors, revenue, prev, toMain }: { visitors?: number; revenue?: Parts; prev?: { visitors: number; revenue: Parts; label: string } | null; toMain: ToMain }) {
+function Totals({ visitors, revenue, prev, toMain, view = 'visitors', mrr = [] }: {
+  visitors?: number;
+  revenue?: Parts;
+  prev?: { visitors: number; revenue: Parts; label: string } | null;
+  toMain: ToMain;
+  view?: View;
+  /** MRR reported by providers connected with an API key. */
+  mrr?: Parts;
+}) {
   const cur = revenue && moneyTotal(revenue, toMain);
   const before = prev && moneyTotal(prev.revenue, toMain);
+  if (view === 'payments') {
+    const recurring = mrr.length ? moneyTotal(mrr, toMain) : null;
+    return (
+      <div className="mt-3 text-sm tabular-nums text-stone-500">
+        <span className="whitespace-nowrap">
+          <span className="font-semibold text-ink">
+            <Revenue parts={revenue} toMain={toMain} />
+          </span>{' '}
+          revenue
+          {cur && before && <Change cur={cur.amount} prev={before.amount} title={`${cap(prev!.label)}: ${fmtMoney(before.amount, cur.currency, currencyDecimals(cur.currency))}`} className="ml-1.5" />}
+        </span>
+        {recurring && (
+          <>
+            {' · '}
+            <span className="whitespace-nowrap" title="Monthly recurring revenue from your connected payment providers">
+              <span className="font-semibold text-ink">{fmtMoney(recurring.amount, recurring.currency, currencyDecimals(recurring.currency), true)}</span> MRR
+            </span>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="mt-3 text-sm tabular-nums text-stone-500">
       {/* Each figure stays with its label and change, so a narrow card wraps at the dot. */}
