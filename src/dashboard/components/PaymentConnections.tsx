@@ -105,7 +105,7 @@ function ProviderPanel({ site, provider, conn, reload }: { site: Site; provider:
 }
 
 /** Runs sync steps until the pass is done, counting what came in. */
-function useSync(site: Site, provider: PaymentProvider, reload: () => Promise<unknown>) {
+export function useSync(site: Site, provider: PaymentProvider, reload: () => Promise<unknown>) {
   const [running, setRunning] = useState(false);
   const [count, setCount] = useState(0);
   const [error, setError] = useState('');

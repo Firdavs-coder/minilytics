@@ -233,5 +233,6 @@ export interface PaymentsData {
   providers: { label: string; revenue: number; payments: number }[];
   products: { label: string; revenue: number; payments: number }[];
   recent: PaymentRow[];
-  connections: Pick<PaymentConnection, 'provider' | 'metrics'>[] & Partial<PaymentConnection>[];
+  lastPaymentAt: number | null;
+  connections: (Pick<PaymentConnection, 'provider' | 'metrics'> & Partial<PaymentConnection>)[];
 }

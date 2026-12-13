@@ -691,7 +691,7 @@ export async function paymentsOverview(ctx: Ctx, opts: { shared?: boolean } = {}
            COUNT(DISTINCT CASE WHEN p.kind = 'payment' AND p.renewal = 0 THEN ${who} END) AS new_customers,
            COALESCE(SUM(CASE WHEN p.kind = 'payment' AND p.visitor_id IS NOT NULL THEN p.amount ELSE 0 END), 0) AS attributed
     FROM ${from}`;
-  const [t1, t0, series, providers, products, recent] = await db.batch([
+  const [t1, t0, series, providers, products, recent, last] = await db.batch([
     db.prepare(TOTALS(cur.sql)).bind(...cur.params),
     db.prepare(TOTALS(prev.sql)).bind(...prev.params),
     db
@@ -723,6 +723,7 @@ export async function paymentsOverview(ctx: Ctx, opts: { shared?: boolean } = {}
          FROM ${cur.sql} ORDER BY p.ts DESC LIMIT 50`,
       )
       .bind(...cur.params),
+    db.prepare(`SELECT MAX(ts) AS ts FROM payments WHERE site_id = ? AND kind = 'payment'`).bind(site.id),
   ]);
   const by = new Map((series.results as any[]).map((r) => [r.b, r]));
   const totals = (r: any) => ({
@@ -757,5 +758,7 @@ export async function paymentsOverview(ctx: Ctx, opts: { shared?: boolean } = {}
     providers: providers.results,
     products: products.results,
     recent: recent.results,
+    /** The latest payment ever recorded, so an empty period can say when money last came in. */
+    lastPaymentAt: ((last.results[0] as { ts: number | null } | undefined)?.ts ?? null) as number | null,
   };
 }
