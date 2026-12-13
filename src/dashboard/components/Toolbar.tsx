@@ -7,7 +7,6 @@ import { ThemeToggle } from './ThemeToggle';
 import { dayInTz } from '../lib/format';
 import { BackButton } from './BackButton';
 import { Favicon } from './Icons';
-import { ViewSwitch, type View } from './ViewSwitch';
 
 export const PERIODS: { value: string; label: string }[] = [
   { value: 'today', label: 'Today' },
@@ -84,8 +83,6 @@ export function Toolbar({
   onLive,
   loading,
   compact = false,
-  view,
-  onView,
 }: {
   site: Site;
   /** Omitted on a public link: no way back to the owner's websites, and the site name isn't a switcher. */
@@ -98,9 +95,6 @@ export function Toolbar({
   loading: boolean;
   /** The toolbar is stuck to the top of the page. On phones it then hides the prev/next arrows, granularity, Live and refresh so the bar stays one row. */
   compact?: boolean;
-  /** Visitor or payment analytics, switched from the bar. */
-  view?: View;
-  onView?: (v: View) => void;
 }) {
   const [from, setFrom] = useState(q.from ?? '');
   const [to, setTo] = useState(q.to ?? '');
@@ -172,8 +166,6 @@ export function Toolbar({
           </>
         )}
       </Dropdown>}
-
-      {view && onView && <ViewSwitch value={view} onChange={onView} />}
 
       {/* On phones the date controls get their own full-width row, unless the bar is stuck (then it stays one row). */}
       <div className={`flex h-9 items-stretch justify-between rounded-lg border border-zinc-200 bg-surface shadow-sm ${compact ? '' : 'max-sm:order-last max-sm:flex-1'}`}>
@@ -256,7 +248,7 @@ export function Toolbar({
       </Dropdown>
       </div>
 
-      <button className={`btn h-9 px-3 text-xs font-medium text-zinc-700 ${secondary} ${view === 'payments' ? 'hidden' : ''}`} onClick={onLive} title="Live map (M)">
+      <button className={`btn h-9 px-3 text-xs font-medium text-zinc-700 ${secondary}`} onClick={onLive} title="Live map (M)">
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Live
       </button>
 

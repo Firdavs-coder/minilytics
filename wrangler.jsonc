@@ -4,8 +4,6 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2025-09-01",
   "observability": { "enabled": true },
-  // Every 15 minutes: payment providers connected with an API key are synced (each about hourly, first imports sooner).
-  "triggers": { "crons": ["*/15 * * * *"] },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

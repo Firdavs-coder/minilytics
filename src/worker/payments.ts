@@ -6,7 +6,7 @@ import { convertForeignPayments, toSiteMoney } from './fx';
 
 export { currencyDecimals };
 
-export interface PaymentInput {
+interface PaymentInput {
   id: string;
   provider: string;
   ts: number;
@@ -80,8 +80,7 @@ async function attribute(db: D1Database, site: Site, p: PaymentInput) {
     if (v) [visitorId, matchedBy] = [v.id, 'email'];
   }
   let reason: string | null = null;
-  // In-app purchases (RevenueCat) never pass through a website checkout, so there are no clicks to time.
-  if (!visitorId && p.kind === 'payment' && !renewal && p.provider !== 'polar' && p.provider !== 'revenuecat') {
+  if (!visitorId && p.kind === 'payment' && !renewal && p.provider !== 'polar') {
     const t = await matchByTiming(db, site, p);
     if (t.visitorId) [visitorId, matchedBy] = [t.visitorId, 'timing'];
     reason = t.reason;

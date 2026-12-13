@@ -3,8 +3,7 @@ import type { AppEnv, Site } from './env';
 import { botStats } from './bots';
 import { convertForeignPayments } from './fx';
 import { randomId } from './lib/crypto';
-import { breakdown, funnel, makeCtx, overview, paymentsOverview, realtime } from './stats';
-import { publicMetrics } from './connections';
+import { breakdown, funnel, makeCtx, overview, realtime } from './stats';
 
 /**
  * Public, read-only dashboards: /share/<token> in the app, /api/share/<token>/* here.
@@ -71,13 +70,6 @@ shareRoutes.get('/:token/breakdown', async (c) => {
 shareRoutes.get('/:token/realtime', async (c) => c.json(anonymizeRealtime(await realtime(c.env.DB, site(c)))));
 
 shareRoutes.get('/:token/bots', botStats);
-
-// The payments view, without who paid.
-shareRoutes.get('/:token/payments', async (c) => {
-  await convertForeignPayments(c.env.DB, site(c)).catch(() => 0);
-  const [data, connections] = await Promise.all([paymentsOverview(makeCtx(c), { shared: true }), publicMetrics(c.env.DB, site(c).id)]);
-  return c.json({ ...data, connections });
-});
 
 shareRoutes.get('/:token/funnels', async (c) => {
   const res = await c.env.DB.prepare('SELECT id, name, steps FROM funnels WHERE site_id = ? ORDER BY created_at').bind(site(c).id).all();

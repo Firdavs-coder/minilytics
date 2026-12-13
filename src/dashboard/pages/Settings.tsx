@@ -9,7 +9,6 @@ import { BOT_SNIPPET, buildAiPrompt } from '../lib/aiPrompt';
 import { api, type Site } from '../lib/api';
 import { fmtMoney } from '../lib/format';
 import { DatafastImport } from '../components/DatafastImport';
-import { PaymentConnections } from '../components/PaymentConnections';
 import { POLAR_API_VERSION } from '../../shared/polar';
 
 const DOCS = 'https://github.com/surendrapandar/minilytics#';
@@ -165,8 +164,6 @@ window.minilytics('identify', { email: user.email, name: user.name });`}</Code>
       </Section>
 
       <Revenue site={site} origin={origin} form={form} set={set} save={save} onKeyRotated={(api_key) => setSite({ ...site, api_key })} />
-
-      <PaymentConnections site={site} />
 
       <Section title="Bot analytics" desc="Report crawler requests from your website’s backend. Browser tracking alone cannot observe most crawlers.">
         <p className="mb-2 text-sm text-stone-500">

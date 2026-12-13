@@ -8,12 +8,10 @@ import { OverviewCard } from '../components/OverviewCard';
 import { Panel, renderLabel } from '../components/Panel';
 import { Toolbar } from '../components/Toolbar';
 import { VisitorModal } from '../components/VisitorModal';
-import { PaymentsView } from '../components/PaymentsView';
-import type { View } from '../components/ViewSwitch';
 import { qs, type Overview, type Site } from '../lib/api';
 import { DashContext, type Dash } from '../lib/context';
 import { fmtMoney } from '../lib/format';
-import { loadPref, savePref, usePref } from '../lib/prefs';
+import { usePref } from '../lib/prefs';
 import { useApi } from '../lib/useApi';
 import { useQueryState } from '../lib/useQueryState';
 
@@ -83,23 +81,6 @@ function DashboardView({ site, sites, base, shared = false }: { site: Site; site
   const [reloadKey, setReloadKey] = useState(0);
   const [visitor, setVisitor] = useState<string | null>(null);
   const [live, setLive] = useState(() => new URLSearchParams(window.location.search).get('live') === '1');
-  // Visitors or payments: in the URL (?view=payments) so it survives a refresh or a shared link, else the last one used here.
-  const viewKey = `ml_view_${shared ? 'share_' : ''}${siteId}`;
-  const [view, setViewState] = useState<View>(() => {
-    const v = new URLSearchParams(window.location.search).get('view');
-    return v === 'payments' || v === 'visitors' ? v : loadPref<View>(viewKey, 'visitors');
-  });
-  const setView = useCallback(
-    (v: View) => {
-      setViewState(v);
-      savePref(viewKey, v);
-      const p = new URLSearchParams(window.location.search);
-      if (v === 'payments') p.set('view', v);
-      else p.delete('view');
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}?${p}`);
-    },
-    [viewKey],
-  );
   // The toolbar sticks to the top; a 1px sentinel above it tells us when the page has scrolled under it.
   const sentinel = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
@@ -183,8 +164,6 @@ function DashboardView({ site, sites, base, shared = false }: { site: Site; site
             onRefresh={() => setReloadKey((k) => k + 1)}
             onLive={() => setLive(true)}
             loading={loading}
-            view={view}
-            onView={setView}
           />
 
           {Object.keys(q.filters).length > 0 && (
@@ -205,12 +184,6 @@ function DashboardView({ site, sites, base, shared = false }: { site: Site; site
           )}
         </div>
 
-        {view === 'payments' ? (
-          <div className="mt-6">
-            <PaymentsView />
-          </div>
-        ) : (
-        <>
         <div className="mt-6">
           <OverviewCard
             data={overview}
@@ -260,8 +233,6 @@ function DashboardView({ site, sites, base, shared = false }: { site: Site; site
         </div>
 
         <BotAnalytics key={site.id} />
-        </>
-        )}
 
         <p className="mt-8 text-center text-xs text-stone-400">
           Times in {site.timezone} · Revenue in {site.currency} ·{' '}
