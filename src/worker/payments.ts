@@ -288,6 +288,12 @@ export function dodoProductOfLink(url: string): string | null {
 }
 
 /**
+ * The sites a visitor id was seen on. Goes site by site through the primary key: an index on visitors(id) alone would
+ * cost a D1 row written for every new visitor, to save a few reads on the rare payment. CROSS JOIN fixes that order.
+ */
+const VISITOR_SITES = 'SELECT v.site_id FROM sites s CROSS JOIN visitors v ON v.site_id = s.id AND v.id = ? LIMIT 20';
+
+/**
  * Does this Dodo payment belong to this site? true = yes, false = another site's, null = can't tell yet.
  * Dodo sends every payment in the account to every webhook, so this is decided per product. `learn` is
  * set when the payment itself proves the product is this site's.
@@ -298,7 +304,7 @@ async function ownsDodoPayment(db: D1Database, site: Site, products: string[], v
 
   // The buyer's visitor id is first-party to one site's domain.
   if (visitorId) {
-    const r = await db.prepare('SELECT site_id FROM visitors WHERE id = ? LIMIT 10').bind(visitorId).all<{ site_id: string }>();
+    const r = await db.prepare(VISITOR_SITES).bind(visitorId).all<{ site_id: string }>();
     const sites = r.results.map((x) => x.site_id);
     if (sites.includes(site.id)) return { owned: true, learn: true };
     if (sites.length) return { owned: false, learn: false };
@@ -406,6 +412,20 @@ export async function handleDodoWebhook(c: Context<AppEnv>) {
     };
     const { owned, learn } = await ownsDodoPayment(c.env.DB, site, products, payment.visitorId ?? null);
     if (owned === false) return c.json({ ok: true, ignored: 'another site\'s product' });
+    // A 100%-discount order is a free order, not a purchase: it would add a sale and lift the conversion rate. It
+    // still tells which site sells the product. A free first subscription payment is kept: renewals are matched to it.
+    if (Number(data.total_amount) === 0 && !payment.subscriptionId) {
+      // Remember who took it, as a purchase would: a later paid order without metadata is then matched by email.
+      if (owned && payment.visitorId && (payment.email || payment.name)) {
+        await c.env.DB.batch([
+          c.env.DB.prepare('INSERT OR IGNORE INTO visitors (site_id, id, first_seen) VALUES (?, ?, ?)').bind(site.id, payment.visitorId, ts),
+          c.env.DB.prepare('UPDATE visitors SET email = COALESCE(email, ?), name = COALESCE(name, ?) WHERE site_id = ? AND id = ?')
+            .bind(payment.email ?? null, payment.name ?? null, site.id, payment.visitorId),
+        ]);
+      }
+      if (owned && learn) await learnDodoProducts(c.env.DB, site, products);
+      return c.json({ ok: true, ignored: 'free order' });
+    }
     if (owned === null) {
       await c.env.DB.prepare('INSERT OR IGNORE INTO pending_payments (site_id, payment_id, product_id, ts, payload) VALUES (?, ?, ?, ?, ?)')
         .bind(site.id, payment.id, payment.productId, ts, JSON.stringify(payment))
@@ -463,7 +483,7 @@ export async function stripePaymentIsElsewhere(
 ): Promise<boolean> {
   if (p.taggedSite) return p.taggedSite !== site.id;
   if (p.visitorId) {
-    const r = await db.prepare('SELECT site_id FROM visitors WHERE id = ? LIMIT 20').bind(p.visitorId).all<{ site_id: string }>();
+    const r = await db.prepare(VISITOR_SITES).bind(p.visitorId).all<{ site_id: string }>();
     const sites = r.results.map((x) => x.site_id);
     if (sites.length) return !sites.includes(site.id);
   }
@@ -490,7 +510,7 @@ export async function handleStripeWebhook(c: Context<AppEnv>) {
     return c.json({ error: 'invalid signature' }, 401);
   }
 
-  const event = JSON.parse(body) as { type: string; data: { object: Record<string, any> } };
+  const event = JSON.parse(body) as { type: string; created?: number; data: { object: Record<string, any> } };
   const o = event.data?.object ?? {};
   const ts = (Number(o.created) || Date.now() / 1000) * 1000;
   // Older API versions put these on the object, newer ones under `parent`.
@@ -553,25 +573,49 @@ export async function handleStripeWebhook(c: Context<AppEnv>) {
       renewal: o.billing_reason === 'subscription_cycle',
     });
   } else if (event.type === 'charge.refunded') {
-    const original =
-      (await c.env.DB.prepare('SELECT * FROM payments WHERE site_id = ? AND id IN (?, ?)')
-        .bind(site.id, str(o.payment_intent) ?? '', str(o.invoice) ?? '')
-        .first<{ id: string; visitor_id: string | null; session_id: string | null } & OriginalPayment>()) ??
+    const taggedSite = pickMeta(o.metadata, ['ml_site_id']);
+    if (taggedSite && taggedSite !== site.id) return c.json({ ok: true, ignored: 'not this site\'s payment' });
+    const pi = str(o.payment_intent);
+    const inv = str(o.invoice);
+    let original =
+      pi || inv
+        ? await c.env.DB.prepare('SELECT * FROM payments WHERE site_id = ? AND id IN (?, ?)')
+            .bind(site.id, pi ?? '', inv ?? '')
+            .first<{ id: string; visitor_id: string | null; session_id: string | null } & OriginalPayment>()
+        : null;
+    if (!original && (pi || inv)) {
+      const elsewhere = await c.env.DB.prepare('SELECT 1 FROM payments WHERE site_id != ? AND id IN (?, ?) LIMIT 1')
+        .bind(site.id, pi ?? '', inv ?? '')
+        .first();
+      if (elsewhere) return c.json({ ok: true, ignored: 'not this site\'s payment' });
+    }
+    if (!original && str(o.customer)) {
       // Newer API versions don't link a charge to its invoice; fall back to the customer's latest payment.
-      (await c.env.DB.prepare("SELECT * FROM payments WHERE site_id = ? AND customer_id = ? AND kind = 'payment' ORDER BY ts DESC LIMIT 1")
-        .bind(site.id, str(o.customer) ?? '')
-        .first<{ id: string; visitor_id: string | null; session_id: string | null } & OriginalPayment>());
+      original = await c.env.DB.prepare("SELECT * FROM payments WHERE site_id = ? AND customer_id = ? AND kind = 'payment' ORDER BY ts DESC LIMIT 1")
+        .bind(site.id, str(o.customer)!)
+        .first<{ id: string; visitor_id: string | null; session_id: string | null } & OriginalPayment>();
+    }
     if (!original) return c.json({ ok: true, ignored: 'unknown payment' });
-    const m = await refundMoney(c.env.DB, site, original, Math.abs(Number(o.amount_refunded) || 0), str(o.currency), Date.now());
-    // amount_refunded is the running total, so a second partial refund replaces the row.
+    const refundTs = (Number(event.created) || Date.now() / 1000) * 1000;
+    const m = await refundMoney(c.env.DB, site, original, Math.abs(Number(o.amount_refunded) || 0), str(o.currency), refundTs);
+    // amount_refunded is cumulative: grow it on further partial refunds, ignore stale/out-of-order deliveries,
+    // never overwrite another site's row, and use UPSERT so retries don't re-fire the push-notification INSERT trigger.
     await c.env.DB.prepare(
-      `INSERT OR REPLACE INTO payments (id, site_id, provider, ts, amount, kind, currency, visitor_id, session_id, customer_id, email, name, original_amount, original_currency)
-       VALUES (?, ?, 'stripe', ?, ?, 'refund', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO payments (id, site_id, provider, ts, amount, kind, currency, visitor_id, session_id, customer_id, email, name, original_amount, original_currency)
+       VALUES (?, ?, 'stripe', ?, ?, 'refund', ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET
+         ts = excluded.ts,
+         amount = excluded.amount,
+         currency = excluded.currency,
+         original_amount = excluded.original_amount,
+         original_currency = excluded.original_currency
+       WHERE payments.site_id = excluded.site_id
+         AND COALESCE(ABS(excluded.original_amount), ABS(excluded.amount)) > COALESCE(ABS(payments.original_amount), ABS(payments.amount))`,
     )
       .bind(
         `${o.id}:refund`,
         site.id,
-        Date.now(),
+        refundTs,
         -Math.abs(m.amount),
         m.currency,
         original.visitor_id,

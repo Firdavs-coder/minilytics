@@ -84,19 +84,42 @@
       return u.toString();
     } catch (e) { return href; }
   }
+  // Cookieless: the events of a page (goals, outbound links, pings) wait for the ids its pageview gets back.
+  // Sent without them, the server would hash the IP again, and a browser alternating IPv4 and IPv6 would
+  // count them as another visitor. Released when that answer arrives, after 3 s, or when the page is hidden or left.
+  var held = null;
+  function release() {
+    if (!held) return;
+    var list = held;
+    held = null;
+    for (var i = 0; i < list.length; i++) post(list[i].body, list[i].beacon);
+  }
   function send(type, extra, beacon) {
-    var id = ids();
-    var body = { w: siteId, t: type, u: cleanUrl(loc.href), vid: id.vid, sid: id.sid, ck: cookieless ? 1 : undefined, sw: w.screen ? screen.width : 0 };
+    var body = { w: siteId, t: type, u: cleanUrl(loc.href), ck: cookieless ? 1 : undefined, sw: w.screen ? screen.width : 0 };
     for (var k in extra) if (extra[k] !== undefined) body[k] = extra[k];
+    if (type === 'pageview' && cookieless && !mem.vid && !held) {
+      held = [];
+      setTimeout(release, 3000);
+    } else if (held && type !== 'pageview') {
+      held.push({ body: JSON.parse(JSON.stringify(body)), beacon: beacon }); // a copy: the caller may reuse its props object
+      return;
+    }
+    post(body, beacon, type === 'pageview');
+  }
+  function post(body, beacon, first) {
+    var id = ids();
+    body.vid = id.vid;
+    body.sid = id.sid;
     var json = JSON.stringify(body);
     // text/plain keeps this a "simple" request: no CORS preflight, works with sendBeacon.
     if (beacon && nav.sendBeacon) {
       try { if (nav.sendBeacon(endpoint, new Blob([json], { type: 'text/plain' }))) return; } catch (e) {}
     }
     try {
-      fetch(endpoint, { method: 'POST', body: json, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } })
+      var sent = fetch(endpoint, { method: 'POST', body: json, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } })
         .then(remember).catch(noop);
-    } catch (e) {}
+      if (first && held) sent.then(release);
+    } catch (e) { release(); }
   }
 
   function remember(res) {
@@ -115,9 +138,9 @@
   }
   d.addEventListener('visibilitychange', function () {
     if (d.visibilityState === 'visible') visibleSince = Date.now();
-    else flushTime(true);
+    else { flushTime(true); release(); } // phones may kill a hidden tab without a pagehide
   });
-  w.addEventListener('pagehide', function () { flushTime(true); });
+  w.addEventListener('pagehide', function () { flushTime(true); release(); });
   setInterval(function () {
     if (d.visibilityState === 'visible' && pings < 30) { pings++; flushTime(false); }
   }, 60000);
