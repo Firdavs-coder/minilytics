@@ -6,6 +6,7 @@ import { lazyPart } from '../lib/lazyPart';
 import { useCountUp } from '../lib/motion';
 import { usePref } from '../lib/prefs';
 import { NotesModal } from './ChartNotes';
+import { SiteLinks } from './SiteLinks';
 import { ChartSkeleton, KpiSkeleton } from './Skeleton';
 
 // The chart library is most of the dashboard's code: the figures and the cards don't wait for it.
@@ -39,6 +40,7 @@ export function OverviewCard({
   compare,
   setCompare,
   onChanged,
+  onLinksChanged,
 }: {
   data: Overview | null;
   /** A new period/filter is loading: the old figures stay, dimmed. */
@@ -48,6 +50,8 @@ export function OverviewCard({
   setCompare: (on: boolean) => void;
   /** Notes were added or removed; reload the overview. */
   onChanged: () => void;
+  /** The link buttons were edited; reload the site. */
+  onLinksChanged: () => void;
 }) {
   const { money, shared } = useDash();
   const [noteFor, setNoteFor] = useState<{ bucket: string | null } | null>(null);
@@ -111,7 +115,8 @@ export function OverviewCard({
         {!data && Array.from({ length: 7 }, (_, i) => <KpiSkeleton key={i} className={i === 6 ? 'col-span-2 lg:col-span-1' : ''} />)}
       </div>
 
-      <div className="flex items-center justify-end gap-2 px-5 pt-5">
+      <div className="flex flex-wrap items-center justify-end gap-2 px-5 pt-5">
+        {!shared && <SiteLinks onChanged={onLinksChanged} />}
         {!shared && (
           <button className="btn" onClick={() => setNoteFor({ bucket: null })} disabled={!data} title="Pin a note to a date on the chart">
             + Note
