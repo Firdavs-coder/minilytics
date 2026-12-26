@@ -387,7 +387,7 @@ app.post('/api/sites/:id/share', async (c) => {
   return c.json({ share_token: token });
 });
 
-// The link buttons above the chart. Always the whole list, so adding, renaming and removing are one small write.
+// The link buttons at the top of the dashboard. Always the whole list, so adding, renaming and removing are one small write.
 app.put('/api/sites/:id/links', async (c) => {
   const b = await c.req.json<{ links?: unknown }>().catch(() => null);
   const r = cleanLinks(b?.links);

@@ -1,4 +1,4 @@
-/** A button above the overview chart that opens one of the owner's own pages (admin panel, live website, docs...). */
+/** A button at the top right of the dashboard that opens one of the owner's own pages (admin panel, live website, docs...). */
 export interface SiteLink {
   label: string;
   url: string;

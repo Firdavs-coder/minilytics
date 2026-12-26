@@ -42,7 +42,7 @@ export interface Site {
   razorpay_webhook_secret?: string | null;
   razorpay_filter_ids?: string | null;
   share_token?: string | null;
-  /** Link buttons above the chart. Absent on a public link. */
+  /** Link buttons at the top of the dashboard. Absent on a public link. */
   links?: SiteLink[];
   created_at: number;
 }

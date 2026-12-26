@@ -7,6 +7,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { dayInTz } from '../lib/format';
 import { BackButton } from './BackButton';
 import { Favicon } from './Icons';
+import { SiteLinks } from './SiteLinks';
 
 export const PERIODS: { value: string; label: string }[] = [
   { value: 'today', label: 'Today' },
@@ -81,6 +82,7 @@ export function Toolbar({
   overview,
   onRefresh,
   onLive,
+  onLinksChanged,
   loading,
   compact = false,
 }: {
@@ -92,6 +94,8 @@ export function Toolbar({
   overview: Overview | null;
   onRefresh: () => void;
   onLive: () => void;
+  /** The link buttons were edited; reload the site. */
+  onLinksChanged: () => void;
   loading: boolean;
   /** The toolbar is stuck to the top of the page. On phones it then hides the prev/next arrows, granularity, Live and refresh so the bar stays one row. */
   compact?: boolean;
@@ -255,6 +259,13 @@ export function Toolbar({
       <RefreshButton className={`btn h-9 w-9 px-0 text-zinc-600 ${secondary}`} onClick={onRefresh} loading={loading} />
 
       <ThemeToggle className={`btn h-9 w-9 px-0 text-zinc-600 ${secondary}`} />
+
+      {/* On the right; on phones a row of their own. Hidden on narrow screens while the bar is stuck, so it stays one row. */}
+      {sites && (
+        <div className={`flex flex-wrap gap-2 sm:ml-auto sm:justify-end max-sm:order-last max-sm:w-full ${compact ? 'max-lg:hidden' : ''}`}>
+          <SiteLinks onChanged={onLinksChanged} />
+        </div>
+      )}
     </div>
   );
 }

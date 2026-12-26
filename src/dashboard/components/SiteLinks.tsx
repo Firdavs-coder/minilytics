@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LINK_LABEL_MAX, LINK_URL_MAX, MAX_LINKS, type SiteLink } from '../../shared/siteLinks';
 import { api } from '../lib/api';
 import { useDash } from '../lib/context';
 import { Glyph } from './Glyph';
 import { Modal } from './Modal';
 
-/** The owner's link buttons above the chart, and the button to add or edit them. */
+/** The owner's link buttons on the right of the toolbar, and the button to add or edit them. */
 export function SiteLinks({ onChanged }: { onChanged: () => void }) {
   const { site } = useDash();
   const [editing, setEditing] = useState(false);
@@ -13,21 +14,22 @@ export function SiteLinks({ onChanged }: { onChanged: () => void }) {
   return (
     <>
       {links.map((l, i) => (
-        <a key={i} className="btn max-w-[12rem]" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>
+        <a key={i} className="btn h-9 max-w-[12rem] px-3" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>
           <span className="truncate">{l.label}</span>
           <Glyph name="arrowUpRight" size={13} className="text-zinc-400" />
         </a>
       ))}
       {links.length ? (
-        <button className="btn px-2" onClick={() => setEditing(true)} aria-label="Edit links" title="Edit links">
+        <button className="btn h-9 w-9 px-0 text-zinc-600" onClick={() => setEditing(true)} aria-label="Edit links" title="Edit links">
           <Glyph name="pencil" />
         </button>
       ) : (
-        <button className="btn" onClick={() => setEditing(true)} title="Add a button that opens your admin panel, website or any other page">
+        <button className="btn h-9 px-3" onClick={() => setEditing(true)} title="Add a button that opens your admin panel, website or any other page">
           + Link
         </button>
       )}
-      {editing && <LinksModal links={links} onClose={() => setEditing(false)} onSaved={onChanged} />}
+      {/* Outside the toolbar: its backdrop blur would make the modal's full-screen layer only as big as the bar. */}
+      {editing && createPortal(<LinksModal links={links} onClose={() => setEditing(false)} onSaved={onChanged} />, document.body)}
     </>
   );
 }
@@ -65,7 +67,7 @@ function LinksModal({ links, onClose, onSaved }: { links: SiteLink[]; onClose: (
   return (
     <Modal open onClose={onClose} title="Links" width="max-w-lg">
       <form onSubmit={save} className="space-y-3">
-        <p className="text-xs text-zinc-500">Buttons shown above the chart. Only you see them: they're never on a public dashboard.</p>
+        <p className="text-xs text-zinc-500">Buttons shown at the top right of this dashboard. Only you see them: they're never on a public dashboard.</p>
         {rows.map((r, i) => (
           <div key={r.id} className="flex items-center gap-2">
             <input

@@ -177,6 +177,7 @@ function DashboardView({
             overview={overview}
             onRefresh={() => setReloadKey((k) => k + 1)}
             onLive={() => setLive(true)}
+            onLinksChanged={onSiteChanged}
             loading={loading}
           />
 
@@ -206,7 +207,6 @@ function DashboardView({
             compare={compare}
             setCompare={setCompare}
             onChanged={() => setChartKey((k) => k + 1)}
-            onLinksChanged={onSiteChanged}
           />
         </div>
 
