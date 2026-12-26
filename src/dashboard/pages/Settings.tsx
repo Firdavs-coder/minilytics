@@ -4,6 +4,7 @@ import { BackButton } from '../components/BackButton';
 import { Code, CopyButton, CopyField } from '../components/Copy';
 import { navigate } from '../App';
 import { Favicon } from '../components/Icons';
+import { SiteIcon } from '../components/SiteIcon';
 import { CurrencySelect, TimezoneSelect } from '../components/SiteFields';
 import { BOT_SNIPPET, buildAiPrompt } from '../lib/aiPrompt';
 import { api, type Site } from '../lib/api';
@@ -116,7 +117,7 @@ export function Settings({ siteId }: { siteId: string }) {
       <div className="flex items-center justify-between">
         <BackButton fallback={`/site/${site.id}`} />
         <div className="flex items-center gap-2 font-semibold">
-          <Favicon domain={site.domain} size={22} /> {site.name}
+          <SiteIcon site={site} size={22} /> {site.name}
         </div>
       </div>
 
