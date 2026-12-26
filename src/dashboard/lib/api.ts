@@ -1,3 +1,5 @@
+import type { SiteLink } from '../../shared/siteLinks';
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -40,6 +42,8 @@ export interface Site {
   razorpay_webhook_secret?: string | null;
   razorpay_filter_ids?: string | null;
   share_token?: string | null;
+  /** Link buttons above the chart. Absent on a public link. */
+  links?: SiteLink[];
   created_at: number;
 }
 

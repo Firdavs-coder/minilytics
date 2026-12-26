@@ -348,6 +348,12 @@ npm run import:datafast -- --site <site-id> ./datafast-export.zip
 npm run import:datafast -- --site <site-id> --remote ./datafast-export.zip
 ```
 
+## Link buttons
+
+Keep the pages you open most next to your stats: on a site's dashboard, click **+ Link** above the chart, then give each
+link a name and an address (admin panel, live website, docs…). Each one becomes a button that opens in a new tab. The pencil
+edits or removes them. They're saved per site and never appear on a public dashboard.
+
 ## Share a public dashboard
 
 In site Settings → **Public dashboard**, turn the switch on and copy the link (`https://YOUR-HOST/share/<token>`).

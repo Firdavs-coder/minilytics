@@ -18,6 +18,7 @@ import { handlePolarImport, handlePolarWebhook } from './polar';
 import { handleRazorpayWebhook } from './razorpay';
 import { polarId } from '../shared/polar';
 import { NOTE_ICONS } from '../shared/noteIcons';
+import { cleanLinks, parseLinks } from '../shared/siteLinks';
 import { parseDay } from './lib/time';
 
 import { collectBot, botStats, MAX_BODY as BOT_MAX_BODY } from './bots';
@@ -228,6 +229,7 @@ const publicSite = (s: Site) => ({
   stripe_webhook_secret: mask(s.stripe_webhook_secret),
   polar_webhook_secret: mask(s.polar_webhook_secret),
   razorpay_webhook_secret: mask(s.razorpay_webhook_secret),
+  links: parseLinks(s.links),
 });
 
 app.get('/api/sites', async (c) => {
@@ -383,6 +385,17 @@ app.post('/api/sites/:id/share', async (c) => {
   const token = b.enabled ? (site.share_token ?? newShareToken()) : null;
   await c.env.DB.prepare('UPDATE sites SET share_token = ? WHERE id = ?').bind(token, site.id).run();
   return c.json({ share_token: token });
+});
+
+// The link buttons above the chart. Always the whole list, so adding, renaming and removing are one small write.
+app.put('/api/sites/:id/links', async (c) => {
+  const b = await c.req.json<{ links?: unknown }>().catch(() => null);
+  const r = cleanLinks(b?.links);
+  if ('error' in r) return c.json({ error: r.error }, 400);
+  await c.env.DB.prepare('UPDATE sites SET links = ? WHERE id = ?')
+    .bind(r.links.length ? JSON.stringify(r.links) : null, c.get('site').id)
+    .run();
+  return c.json({ links: r.links });
 });
 
 app.delete('/api/sites/:id', async (c) => {

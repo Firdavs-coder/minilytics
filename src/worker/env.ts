@@ -50,6 +50,8 @@ export interface Site {
   razorpay_filter_ids?: string | null;
   /** Set while the public read-only dashboard is on (/share/<token>). */
   share_token?: string | null;
+  /** The owner's link buttons, as JSON (see shared/siteLinks.ts). Private: never on the public dashboard. */
+  links?: string | null;
 }
 
 /** A site plus its owner's plan, used to stop recording when a hosted plan lapses. */

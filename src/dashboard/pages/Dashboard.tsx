@@ -42,7 +42,8 @@ const FILTER_LABELS: Record<string, { label: string; dim: string }> = {
 };
 
 export function Dashboard({ siteId }: { siteId: string }) {
-  const { data: sites, loading } = useApi<Site[]>('/api/sites');
+  const [sitesKey, setSitesKey] = useState(0);
+  const { data: sites, loading } = useApi<Site[]>('/api/sites', sitesKey);
   const site = sites?.find((s) => s.id === siteId);
   // A site added elsewhere isn't in the remembered list yet: wait for the fresh one before saying it doesn't exist.
   if (!sites || (!site && loading)) return <DashboardSkeleton />;
@@ -56,7 +57,7 @@ export function Dashboard({ siteId }: { siteId: string }) {
       </div>
     );
   }
-  return <DashboardView key={site.id} site={site} sites={sites!} base={`/api/sites/${site.id}`} />;
+  return <DashboardView key={site.id} site={site} sites={sites!} base={`/api/sites/${site.id}`} onSiteChanged={() => setSitesKey((k) => k + 1)} />;
 }
 
 /** The public, read-only dashboard behind a shared link (/share/<token>). No sign-in. */
@@ -79,7 +80,19 @@ export function SharedDashboard({ token }: { token: string }) {
   return <DashboardView site={site} base={base} shared />;
 }
 
-function DashboardView({ site, sites, base, shared = false }: { site: Site; sites?: Site[]; base: string; shared?: boolean }) {
+function DashboardView({
+  site,
+  sites,
+  base,
+  shared = false,
+  onSiteChanged = () => {},
+}: {
+  site: Site;
+  sites?: Site[];
+  base: string;
+  shared?: boolean;
+  onSiteChanged?: () => void;
+}) {
   const siteId = site.id;
   const [q, update] = useQueryState(shared ? `share_${siteId}` : siteId);
   const [reloadKey, setReloadKey] = useState(0);
@@ -193,6 +206,7 @@ function DashboardView({ site, sites, base, shared = false }: { site: Site; site
             compare={compare}
             setCompare={setCompare}
             onChanged={() => setChartKey((k) => k + 1)}
+            onLinksChanged={onSiteChanged}
           />
         </div>
 
