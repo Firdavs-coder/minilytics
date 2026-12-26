@@ -7,7 +7,8 @@ import { api } from '../lib/api';
 import { useDash } from '../lib/context';
 import { countryName, flag, fmtAgo } from '../lib/format';
 import { playPayment, playVisitor, unlockAudio } from '../lib/sounds';
-import { DeviceIcon, Favicon, Flag, SourceIcon } from './Icons';
+import { DeviceIcon, Flag, SourceIcon } from './Icons';
+import { SiteIcon } from './SiteIcon';
 
 interface LiveVisitor {
   visitor_id: string;
@@ -103,7 +104,7 @@ function markerElement(v: LiveVisitor, onClick: () => void): HTMLElement {
 }
 
 export default function LiveView({ onClose }: { onClose: () => void }) {
-  const { site, base, money, openVisitor } = useDash();
+  const { site, base, shared, money, openVisitor } = useDash();
   const rootRef = useRef<HTMLDivElement>(null);
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -294,7 +295,7 @@ export default function LiveView({ onClose }: { onClose: () => void }) {
       <div className={`absolute left-3 top-3 w-[min(360px,calc(100%-24px))] rounded-2xl border p-4 shadow-xl backdrop-blur ${panel}`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-semibold">
-            <Favicon domain={site.domain} size={18} /> {site.name}
+            <SiteIcon site={site} shared={shared} size={18} /> {site.name}
             <span className={`text-xs font-medium uppercase tracking-wider ${muted}`}>· Real-time</span>
           </div>
           <div className="flex items-center">

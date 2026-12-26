@@ -4,7 +4,7 @@ import { Sparkline } from '../components/Sparkline';
 import { Skel, SiteCardSkeleton } from '../components/Skeleton';
 import { navigate, useMe } from '../App';
 import { ConnectAI } from '../components/ConnectAI';
-import { Favicon } from '../components/Icons';
+import { SiteIcon } from '../components/SiteIcon';
 import { Glyph } from '../components/Glyph';
 import { Logo } from '../components/Logo';
 import { Modal } from '../components/Modal';
@@ -269,7 +269,7 @@ export function Sites() {
           const body = (
             <>
               <div className="flex items-center gap-3">
-                <Favicon domain={s.domain} size={20} />
+                <SiteIcon site={s} size={20} />
                 <div className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-900">{s.name}</div>
                 {!!spark?.online && <Online n={spark.online} />}
                 {arranging ? (
@@ -446,8 +446,8 @@ function AllSitesCard({ sites, sparks, toMain, prevLabel }: { sites: Site[]; spa
       <div className="flex items-center gap-3">
         <div className="flex -space-x-2">
           {sites.slice(0, 3).map((s) => (
-            <span key={s.id} className="rounded-md ring-2 ring-surface">
-              <Favicon domain={s.domain} size={20} />
+            <span key={s.id} className="flex rounded-md bg-surface ring-2 ring-surface">
+              <SiteIcon site={s} size={20} />
             </span>
           ))}
         </div>

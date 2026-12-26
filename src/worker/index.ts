@@ -24,6 +24,7 @@ import { parseDay } from './lib/time';
 import { collectBot, botStats, MAX_BODY as BOT_MAX_BODY } from './bots';
 import { flushPushAfter, pushRoutes } from './push';
 import { cleanName, displayName, NAME_MAX, setDisplayName } from './profile';
+import { siteIcon } from './icon';
 import { newShareToken, shareRoutes } from './share';
 
 const app = new Hono<AppEnv>();
@@ -411,6 +412,7 @@ app.delete('/api/sites/:id', async (c) => {
 });
 
 app.get('/api/sites/:id/bots', botStats);
+app.get('/api/sites/:id/icon', siteIcon);
 
 // ---------- push notifications (the signed-in owner's devices)
 

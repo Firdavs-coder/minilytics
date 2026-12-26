@@ -3,6 +3,8 @@
   "name": "minilytics",
   "main": "src/worker/index.ts",
   "compatibility_date": "2025-09-01",
+  // Lets the dashboard read the icons of websites on the same Cloudflare domain (worker/icon.ts).
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "observability": { "enabled": true },
   "assets": {
     "directory": "./dist",

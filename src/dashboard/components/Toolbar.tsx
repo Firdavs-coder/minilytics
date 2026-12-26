@@ -6,7 +6,7 @@ import type { Overview, Query, Site } from '../lib/api';
 import { ThemeToggle } from './ThemeToggle';
 import { dayInTz } from '../lib/format';
 import { BackButton } from './BackButton';
-import { Favicon } from './Icons';
+import { SiteIcon } from './SiteIcon';
 import { SiteLinks } from './SiteLinks';
 
 export const PERIODS: { value: string; label: string }[] = [
@@ -130,7 +130,7 @@ export function Toolbar({
     <div className={`flex flex-wrap items-center gap-2 ${compact ? 'max-sm:gap-1.5' : ''}`}>
       {!sites && (
         <div className="flex h-9 items-center gap-2 rounded-lg border border-zinc-200 bg-surface px-3 text-xs font-semibold text-zinc-900 shadow-sm">
-          <Favicon domain={site.domain} size={18} />
+          <SiteIcon site={site} shared={!sites} size={18} />
           <span className={`truncate ${compact ? 'max-w-[180px] max-sm:max-w-[96px]' : 'max-w-[180px]'}`}>{site.name}</span>
         </div>
       )}
@@ -138,7 +138,7 @@ export function Toolbar({
       {sites && <Dropdown
         button={
           <button className="btn h-9 px-3 text-xs font-semibold text-zinc-900 border-zinc-200">
-            <Favicon domain={site.domain} size={18} />
+            <SiteIcon site={site} shared={!sites} size={18} />
             <span className={`truncate ${compact ? 'max-w-[180px] max-sm:max-w-[96px]' : 'max-w-[180px]'}`}>{site.name}</span>
             <Chevron />
           </button>
@@ -157,7 +157,7 @@ export function Toolbar({
                   navigate(`/site/${s.id}${window.location.search}`, { replace: true });
                 }}
               >
-                <Favicon domain={s.domain} size={15} /> {s.name}
+                <SiteIcon site={s} size={15} /> {s.name}
               </button>
             ))}
             <div className="my-1 border-t border-zinc-100" />

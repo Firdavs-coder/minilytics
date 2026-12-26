@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, type Site } from '../lib/api';
 import { currentEndpoint, disablePush, enablePush, pushSupport, type PushDevice, type PushEvent } from '../lib/push';
-import { Favicon } from './Icons';
+import { SiteIcon } from './SiteIcon';
 
 const EVENTS: { key: PushEvent; label: string }[] = [
   { key: 'payment', label: 'New payments' },
@@ -114,7 +114,7 @@ export function Notifications({ sites }: { sites: Site[] }) {
               <div className="max-h-56 space-y-2 overflow-y-auto">
                 {sites.map((s) => (
                   <Check key={s.id} checked={!here.mutedSites.includes(s.id)} disabled={busy} onChange={(on) => update(here, { site: s.id, muted: !on })}>
-                    <Favicon domain={s.domain} size={15} /> <span className="truncate">{s.name}</span>
+                    <SiteIcon site={s} size={15} /> <span className="truncate">{s.name}</span>
                   </Check>
                 ))}
               </div>
